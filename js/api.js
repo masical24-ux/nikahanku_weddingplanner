@@ -105,10 +105,25 @@ window.NikahanApi = (function () {
       body: body
     })
       .then(function (res) {
-        if (!res.ok) {
-          throw new Error('HTTP Error ' + res.status);
-        }
-        return res.json();
+        return res.text().then(function (rawText) {
+          if (!res.ok) {
+            throw new Error('HTTP Error ' + res.status + ' dari server GAS.');
+          }
+          var trimmed = String(rawText || '').trim();
+          if (!trimmed) {
+            throw new Error('Server GAS mengembalikan respons kosong. Pastikan Web App sudah di-deploy sebagai versi terbaru.');
+          }
+          if (trimmed.charAt(0) === '<' || trimmed.toLowerCase().indexOf('<!doctype') === 0) {
+            throw new Error('Server GAS membalas halaman HTML (bukan JSON). Pastikan URL berakhiran /exec dan deployment GAS diset "Who has access: Anyone".');
+          }
+          var data;
+          try {
+            data = JSON.parse(trimmed);
+          } catch (parseErr) {
+            throw new Error('Respons server bukan JSON valid: ' + trimmed.slice(0, 120));
+          }
+          return data;
+        });
       })
       .then(function (data) {
         if (!data || !data.ok) {
@@ -118,13 +133,44 @@ window.NikahanApi = (function () {
               window.onNikahanUnauthorized(data.error);
             }
           }
-          throw new Error((data && data.error) ? data.error : 'Permintaan gagal.');
+          var errMsg = (data && data.error) ? data.error : ('Respons server tidak valid: ' + JSON.stringify(data || {}).slice(0, 140));
+          throw new Error(errMsg);
         }
         if (opts.useCache) {
           setCached(action, payload, data);
         }
         return data;
       });
+  }
+
+  function testConnection(customUrl) {
+    var url = String(customUrl || getGasUrl() || '').trim();
+    if (!url) {
+      return Promise.reject(new Error('URL Server GAS masih kosong.'));
+    }
+    var pingUrl = url + (url.indexOf('?') === -1 ? '?' : '&') + 'action=ping';
+    return fetch(pingUrl, { method: 'GET' })
+      .then(function (res) {
+        return res.text().then(function (rawText) {
+          if (!res.ok) throw new Error('HTTP Error ' + res.status);
+          var trimmed = String(rawText || '').trim();
+          if (trimmed.charAt(0) === '<') {
+            throw new Error('Akses ditolak / butuh login Google. Pastikan URL /exec dan akses GAS = "Anyone".');
+          }
+          var data = JSON.parse(trimmed);
+          if (!data || !data.ok) {
+            throw new Error((data && data.error) ? data.error : 'Endpoint tidak merespons format NikahanKu API.');
+          }
+          return data;
+        });
+      });
+  }
+
+  function buildShareLink(customUrl) {
+    var url = String(customUrl || getGasUrl() || '').trim();
+    var base = window.location.origin + window.location.pathname;
+    if (!url) return base;
+    return base + '?gas=' + encodeURIComponent(url);
   }
 
   return {
@@ -135,6 +181,8 @@ window.NikahanApi = (function () {
     clearSession: clearSession,
     getSavedUser: getSavedUser,
     call: call,
+    testConnection: testConnection,
+    buildShareLink: buildShareLink,
     getCached: getCached,
     setCached: setCached,
     invalidatePrefixes: invalidatePrefixes,

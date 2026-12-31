@@ -107,8 +107,27 @@
         '<p class="muted-text" style="margin-bottom:12px;">Langkah pertama: masukkan URL Web App Google Apps Script (<code>/exec</code>) yang sudah Anda deploy untuk menghubungkan aplikasi ke Google Sheets Anda.</p>' +
         '<div class="form-group"><label class="form-label">URL Web App Google Apps Script *</label>' +
         '<input class="form-control" id="inpGasUrl" required placeholder="https://script.google.com/macros/s/.../exec"></div>' +
-        '<button type="submit" class="btn btn-primary btn-full" id="btnConnectGas">Hubungkan Server</button>' +
+        '<div class="row-actions" style="justify-content:space-between;margin-top:8px;">' +
+        '<button type="button" class="btn btn-secondary" id="btnTestGasUrl">Tes Koneksi</button>' +
+        '<button type="submit" class="btn btn-primary" id="btnConnectGas">Hubungkan Server</button>' +
+        '</div>' +
+        '<p id="gasTestStatus" class="muted-text" style="margin-top:10px;"></p>' +
         '</form>';
+      document.getElementById('btnTestGasUrl').addEventListener('click', function () {
+        var val = document.getElementById('inpGasUrl').value.trim();
+        var btn = document.getElementById('btnTestGasUrl');
+        var st = document.getElementById('gasTestStatus');
+        UI.setButtonLoading(btn, true, 'Menguji...', 'Tes Koneksi');
+        Api.testConnection(val).then(function (r) {
+          st.textContent = 'Terhubung ke ' + (r.app || 'NikahanKu API') + ' (Server: ' + (r.serverTime || 'OK') + ')';
+          UI.toast('Koneksi ke server GAS berhasil!', 'success');
+        }).catch(function (e) {
+          st.textContent = 'Gagal: ' + e.message;
+          UI.toast(e.message, 'error');
+        }).finally(function () {
+          UI.setButtonLoading(btn, false, 'Menguji...', 'Tes Koneksi');
+        });
+      });
       document.getElementById('gasUrlForm').addEventListener('submit', function (ev) {
         ev.preventDefault();
         var val = document.getElementById('inpGasUrl').value.trim();
@@ -130,14 +149,19 @@
 
     var bodyHtml = '';
     if (authMode === 'login') {
+      var shortGas = gasUrl.length > 46 ? gasUrl.slice(0, 32) + '...' + gasUrl.slice(-12) : gasUrl;
       bodyHtml = '<form id="loginForm">' +
         '<div class="form-group"><label class="form-label">Username atau Gmail *</label><input class="form-control" id="lgUser" required value="' + UI.escHtml(prefillUser) + '"></div>' +
         '<div class="form-group"><label class="form-label">PIN / Password *</label><input type="password" class="form-control" id="lgPass" required></div>' +
         '<button type="submit" class="btn btn-primary btn-full" id="btnLogin">Masuk ke Aplikasi</button>' +
-        '<div style="display:flex;justify-content:space-between;margin-top:12px;">' +
+        '<div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:space-between;margin-top:12px;">' +
         '<button type="button" class="btn btn-ghost btn-sm" id="btnGoOtp">Verifikasi OTP</button>' +
+        '<button type="button" class="btn btn-ghost btn-sm" id="btnPingServer">Tes Koneksi</button>' +
+        '<button type="button" class="btn btn-ghost btn-sm" id="btnCopyShareLink">Link Multi-Device</button>' +
         '<button type="button" class="btn btn-ghost btn-sm" id="btnChangeGasUrl">Ubah URL Server</button>' +
-        '</div></form>';
+        '</div>' +
+        '<p class="muted-text" style="margin-top:10px;word-break:break-all;">Server aktif: <span class="num-tabular">' + UI.escHtml(shortGas) + '</span></p>' +
+        '</form>';
     } else if (authMode === 'register') {
       bodyHtml = '<form id="regForm">' +
         '<div class="form-group"><label class="form-label">Nama Lengkap *</label><input class="form-control" id="rgNama" required></div>' +
@@ -179,6 +203,29 @@
       document.getElementById('btnGoOtp').addEventListener('click', function () {
         authMode = 'otp';
         renderAuthView(document.getElementById('lgUser').value.trim());
+      });
+      document.getElementById('btnPingServer').addEventListener('click', function () {
+        var btn = document.getElementById('btnPingServer');
+        UI.setButtonLoading(btn, true, 'Menguji...', 'Tes Koneksi');
+        Api.testConnection().then(function (r) {
+          UI.toast('Server terhubung (' + (r.app || 'NikahanKu API') + ')', 'success');
+        }).catch(function (e) {
+          UI.toast(e.message, 'error');
+        }).finally(function () {
+          UI.setButtonLoading(btn, false, 'Menguji...', 'Tes Koneksi');
+        });
+      });
+      document.getElementById('btnCopyShareLink').addEventListener('click', function () {
+        var shareUrl = Api.buildShareLink();
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(shareUrl).then(function () {
+            UI.toast('Link multi-device disalin! Buka link ini di HP/perangkat lain.', 'success');
+          }).catch(function () {
+            UI.openModal('Link Akses Multi-Device', '<p class="muted-text">Salin dan buka link ini di perangkat lain agar langsung terhubung ke server yang sama:</p><input class="form-control" readonly value="' + UI.escHtml(shareUrl) + '">');
+          });
+        } else {
+          UI.openModal('Link Akses Multi-Device', '<p class="muted-text">Salin dan buka link ini di perangkat lain agar langsung terhubung ke server yang sama:</p><input class="form-control" readonly value="' + UI.escHtml(shareUrl) + '">');
+        }
       });
       document.getElementById('btnChangeGasUrl').addEventListener('click', function () {
         Api.setGasUrl('');
@@ -447,6 +494,20 @@
    * ====================================================================== */
   document.addEventListener('DOMContentLoaded', function () {
     initStaticIcons();
+
+    // Auto-configure GAS URL when opened via shared ?gas=https://script.google.com/.../exec link
+    try {
+      var params = new URLSearchParams(window.location.search);
+      var gasParam = params.get('gas');
+      if (gasParam && gasParam.indexOf('https://script.google.com/') === 0) {
+        Api.setGasUrl(gasParam.trim());
+        params.delete('gas');
+        var cleanSearch = params.toString();
+        var cleanUrl = window.location.pathname + (cleanSearch ? '?' + cleanSearch : '') + window.location.hash;
+        window.history.replaceState({}, document.title, cleanUrl);
+        UI.toast('Server GAS otomatis terhubung dari link undangan.', 'success');
+      }
+    } catch (e) {}
 
     document.getElementById('btnToggleDrawer').addEventListener('click', openDrawer);
     document.getElementById('btnCloseSidebar').addEventListener('click', closeDrawer);
