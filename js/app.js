@@ -61,8 +61,8 @@
   ];
 
   function initStaticIcons() {
-    document.getElementById('authBrandIcon').innerHTML = UI.svgIcon('doveRings', 32);
-    document.getElementById('sidebarBrandIcon').innerHTML = UI.svgIcon('doveRings', 30);
+    document.getElementById('authBrandIcon').innerHTML = UI.svgIcon('doveRings', 36);
+    document.getElementById('sidebarBrandIcon').innerHTML = UI.svgIcon('doveRings', 34);
     document.getElementById('btnCloseSidebar').innerHTML = UI.svgIcon('close', 18);
     document.getElementById('btnToggleDrawer').innerHTML = UI.svgIcon('menu', 18);
     document.getElementById('btnGlobalRefresh').innerHTML = UI.svgIcon('refresh', 17);
@@ -329,7 +329,7 @@
           var roleText = roleLabels[res.user.role] || res.user.role;
           var authCard = document.querySelector('.auth-card');
           container.innerHTML = '<div class="auth-welcome-state">' +
-            '<div class="welcome-rings-badge">' + UI.svgIcon('doveRings', 48) + '</div>' +
+            '<div class="welcome-rings-badge">' + UI.svgIcon('doveRings', 56) + '</div>' +
             '<h3 class="otp-title">Selamat Datang</h3>' +
             '<p class="otp-sub" style="margin-bottom:4px;">Halo <strong>' + UI.escHtml(res.user.namaLengkap || res.user.username) + '</strong></p>' +
             '<div class="welcome-role-pill">' + UI.svgIcon('shield', 13) + '<span>Role: ' + UI.escHtml(roleText) + '</span></div>' +

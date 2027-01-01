@@ -33,21 +33,32 @@ window.NikahanUI = (function () {
   function svgIcon(name, size) {
     var s = size || 18;
     if (name === 'doveRings') {
-      return '<svg width="' + s + '" height="' + s + '" viewBox="0 0 64 64" fill="none" aria-hidden="true">' +
-        /* Left flying dove */
-        '<path d="M9 21c5 1 11 4 14 9 3 4 3 8 6 10-4 2-8 1-12-2-3 2-7 3-10 3 2-3 3-6 2-9-3-1-5-4-6-7 2 0 4 0 6-4z" fill="#FAF8F5" stroke="#D7D0C4" stroke-width="1.4" stroke-linejoin="round"/>' +
-        '<path d="M9 21c4-4 10-7 14-5-2 3-4 6-3 10" fill="#EAE4D9" stroke="#C8C0B2" stroke-width="1.2" stroke-linecap="round"/>' +
-        '<circle cx="23.5" cy="28.5" r="0.9" fill="#1E2422"/>' +
-        /* Right flying dove */
-        '<path d="M55 19c-5 1-11 4-14 9-3 4-3 8-6 10 4 2 8 1 12-2 3 2 7 3 10 3-2-3-3-6-2-9 3-1 5-4 6-7-2 0-4 0-6-4z" fill="#FAF8F5" stroke="#D7D0C4" stroke-width="1.4" stroke-linejoin="round"/>' +
-        '<path d="M55 19c-4-4-10-7-14-5 2 3 4 6 3 10" fill="#EAE4D9" stroke="#C8C0B2" stroke-width="1.2" stroke-linecap="round"/>' +
-        '<circle cx="40.5" cy="26.5" r="0.9" fill="#1E2422"/>' +
-        /* Graceful flowing ribbon connecting beaks to the rings */
-        '<path d="M25.5 29.5 C31 32, 34 38, 29 44 C26 47, 36 47, 35 44 C31 38, 34 31, 38.5 27.5" stroke="#FAF8F5" stroke-width="1.5" stroke-linecap="round" fill="none" opacity="0.92"/>' +
-        /* Two intertwined gold wedding rings */
-        '<circle cx="28" cy="49" r="7.2" stroke="#E5C07B" stroke-width="2.7"/>' +
-        '<circle cx="36" cy="49" r="7.2" stroke="#C89B4B" stroke-width="2.7"/>' +
-        '<path d="M32 43.2a7.2 7.2 0 0 1 2.7 4.2" stroke="#F6DFAB" stroke-width="2.7" stroke-linecap="round"/>' +
+      return '<svg width="' + s + '" height="' + s + '" viewBox="0 0 80 80" fill="none" aria-hidden="true">' +
+        /* Left tilted 3D ring */
+        '<g transform="translate(30 43) rotate(-32)">' +
+        '<ellipse cx="0" cy="0" rx="18" ry="11" stroke="#FAF8F5" stroke-width="2.2"/>' +
+        '<ellipse cx="0" cy="0" rx="14.5" ry="7.8" stroke="#E5C07B" stroke-width="1.45"/>' +
+        '<path d="M-16.5 -2 A18 11 0 0 1 14 -6" stroke="#FFFFFF" stroke-width="1.1" stroke-linecap="round" opacity="0.85"/>' +
+        '</g>' +
+        /* Right tilted 3D ring (interlocked) */
+        '<g transform="translate(46 47) rotate(28)">' +
+        '<ellipse cx="0" cy="0" rx="18" ry="11" stroke="#FAF8F5" stroke-width="2.2"/>' +
+        '<ellipse cx="0" cy="0" rx="14.5" ry="7.8" stroke="#E5C07B" stroke-width="1.45"/>' +
+        '<path d="M-14 6.5 A18 11 0 0 0 16.5 1.5" stroke="#FFFFFF" stroke-width="1.1" stroke-linecap="round" opacity="0.85"/>' +
+        '</g>' +
+        /* Over/under pass on left ring top arc */
+        '<g transform="translate(30 43) rotate(-32)">' +
+        '<path d="M 3 -10.8 A 18 11 0 0 1 17.8 0.5" stroke="#295246" stroke-width="4.4" stroke-linecap="round"/>' +
+        '<path d="M 3 -10.8 A 18 11 0 0 1 17.8 0.5" stroke="#FAF8F5" stroke-width="2.2" stroke-linecap="round"/>' +
+        '<path d="M 2.5 -7.7 A 14.5 7.8 0 0 1 14.3 0.2" stroke="#E5C07B" stroke-width="1.45" stroke-linecap="round"/>' +
+        '</g>' +
+        /* Delicate cursive swirl forming small heart */
+        '<path d="M46 31 C50 28, 53 33, 55.5 31.5 C57.5 29.8, 55.5 24, 58 23.5 C60.5 23, 60.5 27.5, 58.2 31.5 C61 28.5, 64.5 25.5, 66.2 27.2 C67.8 28.8, 63 32.5, 58.2 33.2" stroke="#E5C07B" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>' +
+        /* Tiny floating mini hearts */
+        '<path d="M68 31.5 c0-.9 1.2-1.2 1.5-.3 c.3-.9 1.5-.6 1.5.3 c0 .9-1.5 1.9-1.5 1.9 s-1.5-1-1.5-1.9z" fill="#E5C07B"/>' +
+        '<path d="M71.5 29 c0-.7.9-.9 1.1-.2 c.2-.7 1.1-.5 1.1.2 c0 .7-1.1 1.4-1.1 1.4 s-1.1-.7-1.1-1.4z" fill="#FAF8F5" opacity="0.92"/>' +
+        '<path d="M65.5 35 c0-.6.8-.8 1-.2 c.2-.6 1-.4 1 .2 c0 .6-1 1.2-1 1.2 s-1-.6-1-1.2z" fill="#FAF8F5" opacity="0.88"/>' +
+        '<path d="M70 35.5 c0-.5.7-.7.9-.15 c.2-.55.9-.35.9.15 c0 .5-.9 1.1-.9 1.1 s-.9-.6-.9-1.1z" fill="#E5C07B" opacity="0.92"/>' +
         '</svg>';
     }
     var paths = {
