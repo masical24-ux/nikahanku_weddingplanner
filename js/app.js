@@ -1,7 +1,7 @@
 /**
- * NikahanKu — Main Application Shell, Auth + Gmail OTP Flow,
- * Responsive Navigation (Desktop Sidebar, Tablet Drawer, Mobile Bottom Nav + Lainnya)
- * & Notification Center (#40)
+ * NikahanKu — Main Application Shell, Auth + Animated 6-Digit Gmail OTP Flow,
+ * Collapsible Sidebar + Quick Search, 1-Hour Auto-Logout Watchdog,
+ * Fast Dashboard Hydration + Background Preload & Notification Center (#40)
  */
 
 (function () {
@@ -9,13 +9,21 @@
   var UI = window.NikahanUI;
   var currentRoute = 'dashboard';
   var authMode = 'login'; // login | register | otp | reset
+  var otpCountdownTimer = null;
+  var otpResendLeft = 0;
+
+  // Security: 1-Hour (3,600,000 ms) Idle & Session Expiry Watchdog
+  var SESSION_MAX_IDLE_MS = 60 * 60 * 1000;
+  var lastActivityMs = Date.now();
+  var securityWatchdogId = null;
+  var LS_SIDEBAR_COLLAPSED = 'nikahanku_sidebar_collapsed';
 
   var NAV_GROUPS = [
     {
       label: '1. Persiapan Utama',
       items: [
         { id: 'dashboard', title: 'Dashboard', sub: 'Ringkasan persiapan & countdown', icon: 'dashboard' },
-        { id: 'profile', title: 'Wedding Profile', sub: 'Identitas pengantin, tanggal & konsep', icon: 'heart' },
+        { id: 'profile', title: 'Wedding Profile', sub: 'Identitas pengantin, tanggal & konsep', icon: 'rings' },
         { id: 'checklist', title: 'Wedding Checklist', sub: 'Tugas persiapan & auto-checklist', icon: 'checklist' },
         { id: 'budget', title: 'Wedding Budget', sub: 'Rencana anggaran & estimasi', icon: 'wallet' },
         { id: 'vendors', title: 'Vendor Management', sub: 'Kontak vendor, paket & status', icon: 'spark' },
@@ -53,17 +61,84 @@
   ];
 
   function initStaticIcons() {
-    document.getElementById('authBrandIcon').innerHTML = UI.svgIcon('heart', 20);
-    document.getElementById('sidebarBrandIcon').innerHTML = UI.svgIcon('heart', 18);
+    document.getElementById('authBrandIcon').innerHTML = UI.svgIcon('rings', 21);
+    document.getElementById('sidebarBrandIcon').innerHTML = UI.svgIcon('rings', 19);
     document.getElementById('btnCloseSidebar').innerHTML = UI.svgIcon('close', 18);
     document.getElementById('btnToggleDrawer').innerHTML = UI.svgIcon('menu', 18);
     document.getElementById('btnGlobalRefresh').innerHTML = UI.svgIcon('refresh', 17);
     document.getElementById('btnOpenNotif').insertAdjacentHTML('afterbegin', UI.svgIcon('bell', 17));
     document.getElementById('btnModalClose').innerHTML = UI.svgIcon('close', 18);
     document.getElementById('btnCloseNotif').innerHTML = UI.svgIcon('close', 18);
+    document.getElementById('sidebarSearchIcon').innerHTML = UI.svgIcon('search', 14);
+    document.getElementById('sidebarLogoutIcon').innerHTML = UI.svgIcon('logout', 14);
+    syncSidebarCollapseIcon();
+  }
+
+  function syncSidebarCollapseIcon() {
+    var collapsed = document.body.classList.contains('sidebar-collapsed');
+    var btn = document.getElementById('btnCollapseSidebar');
+    if (btn) {
+      btn.innerHTML = UI.svgIcon(collapsed ? 'chevronRight' : 'chevronLeft', 15);
+    }
+  }
+
+  function initSidebarCollapsePreference() {
+    if (localStorage.getItem(LS_SIDEBAR_COLLAPSED) === '1') {
+      document.body.classList.add('sidebar-collapsed');
+    }
+    syncSidebarCollapseIcon();
+  }
+
+  function nowWibString() {
+    try {
+      var parts = new Intl.DateTimeFormat('sv-SE', {
+        timeZone: 'Asia/Jakarta',
+        year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', second: '2-digit',
+        hour12: false
+      }).formatToParts(new Date());
+      var m = {};
+      for (var i = 0; i < parts.length; i++) m[parts[i].type] = parts[i].value;
+      return m.year + '-' + m.month + '-' + m.day + ' ' + m.hour + ':' + m.minute + ':' + m.second;
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function startSecurityWatchdog() {
+    stopSecurityWatchdog();
+    lastActivityMs = Date.now();
+    var touch = function () { lastActivityMs = Date.now(); };
+    ['click', 'keydown', 'mousemove', 'touchstart', 'scroll'].forEach(function (evt) {
+      window.addEventListener(evt, touch, { passive: true });
+    });
+
+    securityWatchdogId = setInterval(function () {
+      if (!Api.getSessionToken()) return;
+      var idleElapsed = Date.now() - lastActivityMs;
+      var exp = Api.getSessionExpiry();
+      var nowWib = nowWibString();
+      var tokenExpired = !!(exp && nowWib && nowWib >= exp);
+      if (idleElapsed >= SESSION_MAX_IDLE_MS || tokenExpired) {
+        var tok = Api.getSessionToken();
+        stopSecurityWatchdog();
+        Api.call('auth.logout', { sessionToken: tok }).catch(function () {});
+        Api.clearSession();
+        UI.toast('Sesi Anda otomatis berakhir setelah 1 jam demi keamanan.', 'error');
+        showAuthShell();
+      }
+    }, 15000);
+  }
+
+  function stopSecurityWatchdog() {
+    if (securityWatchdogId) {
+      clearInterval(securityWatchdogId);
+      securityWatchdogId = null;
+    }
   }
 
   window.onNikahanUnauthorized = function (msg) {
+    stopSecurityWatchdog();
     UI.toast(msg || 'Sesi berakhir. Silakan login kembali.', 'error');
     showAuthShell();
   };
@@ -89,9 +164,26 @@
   };
 
   /* ========================================================================
-   * AUTH & SERVER URL SETUP FLOW
+   * AUTH, CLEAN LOGIN & ANIMATED 6-DIGIT GMAIL OTP FLOW
    * ====================================================================== */
+  function clearOtpTimer() {
+    if (otpCountdownTimer) {
+      clearInterval(otpCountdownTimer);
+      otpCountdownTimer = null;
+    }
+  }
+
+  function maskEmailLabel(val) {
+    var s = String(val || '').trim();
+    if (!s || s.indexOf('@') === -1) return s || 'Gmail Anda';
+    var parts = s.split('@');
+    var head = parts[0].length > 2 ? parts[0].slice(0, 2) + '***' : parts[0].charAt(0) + '***';
+    return head + '@' + parts[1];
+  }
+
   function showAuthShell(pendingUserOrEmail) {
+    stopSecurityWatchdog();
+    clearOtpTimer();
     if (window.stopActiveScanner) window.stopActiveScanner();
     document.getElementById('mainShell').classList.add('hidden');
     document.getElementById('authShell').classList.remove('hidden');
@@ -99,35 +191,17 @@
   }
 
   function renderAuthView(prefillUser) {
+    clearOtpTimer();
     var container = document.getElementById('authContent');
     var gasUrl = Api.getGasUrl();
 
     if (!gasUrl) {
       container.innerHTML = '<form id="gasUrlForm">' +
-        '<p class="muted-text" style="margin-bottom:12px;">Langkah pertama: masukkan URL Web App Google Apps Script (<code>/exec</code>) yang sudah Anda deploy untuk menghubungkan aplikasi ke Google Sheets Anda.</p>' +
+        '<p class="muted-text" style="margin-bottom:12px;">Masukkan URL Web App Google Apps Script (<code>/exec</code>) Anda untuk menghubungkan database Google Sheets.</p>' +
         '<div class="form-group"><label class="form-label">URL Web App Google Apps Script *</label>' +
         '<input class="form-control" id="inpGasUrl" required placeholder="https://script.google.com/macros/s/.../exec"></div>' +
-        '<div class="row-actions" style="justify-content:space-between;margin-top:8px;">' +
-        '<button type="button" class="btn btn-secondary" id="btnTestGasUrl">Tes Koneksi</button>' +
-        '<button type="submit" class="btn btn-primary" id="btnConnectGas">Hubungkan Server</button>' +
-        '</div>' +
-        '<p id="gasTestStatus" class="muted-text" style="margin-top:10px;"></p>' +
+        '<button type="submit" class="btn btn-primary btn-full" id="btnConnectGas">Hubungkan Server</button>' +
         '</form>';
-      document.getElementById('btnTestGasUrl').addEventListener('click', function () {
-        var val = document.getElementById('inpGasUrl').value.trim();
-        var btn = document.getElementById('btnTestGasUrl');
-        var st = document.getElementById('gasTestStatus');
-        UI.setButtonLoading(btn, true, 'Menguji...', 'Tes Koneksi');
-        Api.testConnection(val).then(function (r) {
-          st.textContent = 'Terhubung ke ' + (r.app || 'NikahanKu API') + ' (Server: ' + (r.serverTime || 'OK') + ')';
-          UI.toast('Koneksi ke server GAS berhasil!', 'success');
-        }).catch(function (e) {
-          st.textContent = 'Gagal: ' + e.message;
-          UI.toast(e.message, 'error');
-        }).finally(function () {
-          UI.setButtonLoading(btn, false, 'Menguji...', 'Tes Koneksi');
-        });
-      });
       document.getElementById('gasUrlForm').addEventListener('submit', function (ev) {
         ev.preventDefault();
         var val = document.getElementById('inpGasUrl').value.trim();
@@ -149,19 +223,14 @@
 
     var bodyHtml = '';
     if (authMode === 'login') {
-      var shortGas = gasUrl.length > 46 ? gasUrl.slice(0, 32) + '...' + gasUrl.slice(-12) : gasUrl;
       bodyHtml = '<form id="loginForm">' +
-        '<div class="form-group"><label class="form-label">Username atau Gmail *</label><input class="form-control" id="lgUser" required value="' + UI.escHtml(prefillUser) + '"></div>' +
-        '<div class="form-group"><label class="form-label">PIN / Password *</label><input type="password" class="form-control" id="lgPass" required></div>' +
+        '<div class="form-group"><label class="form-label">Username atau Gmail *</label><input class="form-control" id="lgUser" required autocomplete="username" value="' + UI.escHtml(prefillUser) + '"></div>' +
+        '<div class="form-group"><label class="form-label">PIN / Password *</label><input type="password" class="form-control" id="lgPass" required autocomplete="current-password"></div>' +
         '<button type="submit" class="btn btn-primary btn-full" id="btnLogin">Masuk ke Aplikasi</button>' +
-        '<div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:space-between;margin-top:12px;">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;">' +
         '<button type="button" class="btn btn-ghost btn-sm" id="btnGoOtp">Verifikasi OTP</button>' +
-        '<button type="button" class="btn btn-ghost btn-sm" id="btnPingServer">Tes Koneksi</button>' +
-        '<button type="button" class="btn btn-ghost btn-sm" id="btnCopyShareLink">Link Multi-Device</button>' +
-        '<button type="button" class="btn btn-ghost btn-sm" id="btnChangeGasUrl">Ubah URL Server</button>' +
-        '</div>' +
-        '<p class="muted-text" style="margin-top:10px;word-break:break-all;">Server aktif: <span class="num-tabular">' + UI.escHtml(shortGas) + '</span></p>' +
-        '</form>';
+        '<span class="muted-text">Auto-logout aktif (1 jam)</span>' +
+        '</div></form>';
     } else if (authMode === 'register') {
       bodyHtml = '<form id="regForm">' +
         '<div class="form-group"><label class="form-label">Nama Lengkap *</label><input class="form-control" id="rgNama" required></div>' +
@@ -172,19 +241,39 @@
         '<button type="submit" class="btn btn-primary btn-full" id="btnRegister">Daftar &amp; Kirim OTP ke Gmail</button>' +
         '</form>';
     } else if (authMode === 'otp') {
-      bodyHtml = '<form id="otpForm">' +
-        '<p class="muted-text" style="margin-bottom:10px;">Masukkan kode OTP 6 digit yang dikirim ke Gmail pribadi Anda.</p>' +
-        '<div class="form-group"><label class="form-label">Username atau Gmail *</label><input class="form-control" id="otpUser" required value="' + UI.escHtml(prefillUser) + '"></div>' +
-        '<div class="form-group"><label class="form-label">Kode OTP 6 Digit *</label><input class="form-control num-tabular" id="otpCode" maxlength="6" required placeholder="123456"></div>' +
-        '<div class="row-actions" style="justify-content:space-between;">' +
-        '<button type="button" class="btn btn-ghost" id="btnResendOtp">Kirim Ulang OTP</button>' +
-        '<button type="submit" class="btn btn-primary" id="btnVerifyOtp">Verifikasi Akun</button>' +
-        '</div></form>';
+      bodyHtml = '<div id="otpStage" class="otp-card-stage">' +
+        '<div class="otp-top-icon" id="otpTopIcon">' + UI.svgIcon('mail', 22) + '</div>' +
+        '<h3 class="otp-title" id="otpStageTitle">Periksa Kotak Masuk Gmail</h3>' +
+        '<p class="otp-sub" id="otpStageSub">Masukkan kode 6 digit yang dikirim ke <strong>' + UI.escHtml(maskEmailLabel(prefillUser)) + '</strong></p>' +
+        '<form id="otpForm">' +
+        (!prefillUser ? '<div class="form-group" style="text-align:left;"><label class="form-label">Username atau Gmail *</label><input class="form-control" id="otpUser" required value=""></div>' : '<input type="hidden" id="otpUser" value="' + UI.escHtml(prefillUser) + '">') +
+        '<div class="otp-grid-wrap">' +
+        '<svg class="otp-connector-svg" viewBox="0 0 340 50" preserveAspectRatio="none" aria-hidden="true">' +
+        '<path class="otp-connector-line" d="M 28 25 L 85 25 L 142 25 L 198 25 L 255 25 L 312 25"/>' +
+        '</svg>' +
+        '<div class="otp-digit-grid" id="otpDigitGrid">' +
+        '<input type="text" inputmode="numeric" maxlength="1" class="otp-digit-input" data-otp-idx="0" autocomplete="one-time-code" aria-label="Digit 1">' +
+        '<input type="text" inputmode="numeric" maxlength="1" class="otp-digit-input" data-otp-idx="1" aria-label="Digit 2">' +
+        '<input type="text" inputmode="numeric" maxlength="1" class="otp-digit-input" data-otp-idx="2" aria-label="Digit 3">' +
+        '<input type="text" inputmode="numeric" maxlength="1" class="otp-digit-input" data-otp-idx="3" aria-label="Digit 4">' +
+        '<input type="text" inputmode="numeric" maxlength="1" class="otp-digit-input" data-otp-idx="4" aria-label="Digit 5">' +
+        '<input type="text" inputmode="numeric" maxlength="1" class="otp-digit-input" data-otp-idx="5" aria-label="Digit 6">' +
+        '</div>' +
+        '<div class="otp-merge-badge" id="otpMergeBadge">' + UI.svgIcon('check', 26) + '</div>' +
+        '</div>' +
+        '<button type="submit" class="btn btn-primary btn-full" id="btnVerifyOtp">Verifikasi Kode</button>' +
+        '<div style="margin-top:12px;display:flex;justify-content:center;align-items:center;gap:8px;">' +
+        '<span class="muted-text">Belum menerima kode?</span>' +
+        '<button type="button" class="btn btn-ghost btn-sm" id="btnResendOtp">Kirim Ulang</button>' +
+        '</div>' +
+        '</form>' +
+        '<div id="otpVerifiedView" class="hidden"></div>' +
+        '</div>';
     } else {
       bodyHtml = '<form id="resetReqForm">' +
         '<div class="form-group"><label class="form-label">Username atau Gmail Terdaftar *</label><div style="display:flex;gap:8px;"><input class="form-control" id="rsUser" required value="' + UI.escHtml(prefillUser) + '"><button type="submit" class="btn btn-secondary" id="btnReqReset">Kirim OTP</button></div></div></form>' +
         '<form id="resetConfForm" style="margin-top:12px;border-top:1px solid #E6DFD5;padding-top:12px;">' +
-        '<div class="form-group"><label class="form-label">Kode OTP dari Gmail *</label><input class="form-control num-tabular" id="rsOtp" maxlength="6" required></div>' +
+        '<div class="form-group"><label class="form-label">Kode OTP 6 Digit dari Gmail *</label><input class="form-control num-tabular" id="rsOtp" maxlength="6" required></div>' +
         '<div class="form-group"><label class="form-label">PIN / Password Baru (Min. 6 karakter) *</label><input type="password" minlength="6" class="form-control" id="rsPass" required></div>' +
         '<button type="submit" class="btn btn-primary btn-full" id="btnConfReset">Simpan PIN Baru</button>' +
         '</form>';
@@ -204,92 +293,52 @@
         authMode = 'otp';
         renderAuthView(document.getElementById('lgUser').value.trim());
       });
-      document.getElementById('btnPingServer').addEventListener('click', function () {
-        var btn = document.getElementById('btnPingServer');
-        UI.setButtonLoading(btn, true, 'Menguji...', 'Tes Koneksi');
-        Api.testConnection().then(function (r) {
-          UI.toast('Server terhubung (' + (r.app || 'NikahanKu API') + ')', 'success');
-        }).catch(function (e) {
-          UI.toast(e.message, 'error');
-        }).finally(function () {
-          UI.setButtonLoading(btn, false, 'Menguji...', 'Tes Koneksi');
-        });
-      });
-      document.getElementById('btnCopyShareLink').addEventListener('click', function () {
-        var shareUrl = Api.buildShareLink();
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(shareUrl).then(function () {
-            UI.toast('Link multi-device disalin! Buka link ini di HP/perangkat lain.', 'success');
-          }).catch(function () {
-            UI.openModal('Link Akses Multi-Device', '<p class="muted-text">Salin dan buka link ini di perangkat lain agar langsung terhubung ke server yang sama:</p><input class="form-control" readonly value="' + UI.escHtml(shareUrl) + '">');
-          });
-        } else {
-          UI.openModal('Link Akses Multi-Device', '<p class="muted-text">Salin dan buka link ini di perangkat lain agar langsung terhubung ke server yang sama:</p><input class="form-control" readonly value="' + UI.escHtml(shareUrl) + '">');
-        }
-      });
-      document.getElementById('btnChangeGasUrl').addEventListener('click', function () {
-        Api.setGasUrl('');
-        renderAuthView('');
-      });
       document.getElementById('loginForm').addEventListener('submit', function (ev) {
         ev.preventDefault();
         var btn = document.getElementById('btnLogin');
-        UI.setButtonLoading(btn, true, 'Memeriksa...', 'Masuk ke Aplikasi');
+        btn.disabled = true;
+        btn.innerHTML = '<span class="btn-spinner"></span> Memverifikasi...';
         Api.call('auth.login', {
           username: document.getElementById('lgUser').value.trim(),
           password: document.getElementById('lgPass').value,
           deviceInfo: navigator.userAgent.slice(0, 48)
         }).then(function (res) {
-          Api.setSession(res.sessionToken, res.user);
           Api.invalidateAllCache();
+          Api.setSession(res.sessionToken, res.user, res.expiresAt);
+          if (res.dashboard) {
+            Api.setCached('dashboard.get', {}, { ok: true, data: res.dashboard });
+          }
           UI.toast('Selamat datang, ' + res.user.namaLengkap + '!', 'success');
-          showMainShell();
-        }).catch(function (e) { UI.toast(e.message, 'error'); })
-          .finally(function () { UI.setButtonLoading(btn, false, 'Memeriksa...', 'Masuk ke Aplikasi'); });
+          showMainShell(true);
+        }).catch(function (e) {
+          UI.toast(e.message, 'error');
+        }).finally(function () {
+          btn.disabled = false;
+          btn.textContent = 'Masuk ke Aplikasi';
+        });
       });
     } else if (authMode === 'register') {
       document.getElementById('regForm').addEventListener('submit', function (ev) {
         ev.preventDefault();
         var btn = document.getElementById('btnRegister');
         var uname = document.getElementById('rgUser').value.trim();
-        UI.setButtonLoading(btn, true, 'Mendaftarkan...', 'Daftar & Kirim OTP ke Gmail');
+        var gmailVal = document.getElementById('rgGmail').value.trim();
+        UI.setButtonLoading(btn, true, 'Mengirim OTP...', 'Daftar & Kirim OTP ke Gmail');
         Api.call('auth.register', {
           namaLengkap: document.getElementById('rgNama').value.trim(),
           username: uname,
-          gmail: document.getElementById('rgGmail').value.trim(),
+          gmail: gmailVal,
           role: document.getElementById('rgRole').value,
           password: document.getElementById('rgPass').value
         }).then(function (res) {
           UI.toast(res.message, 'success');
           authMode = 'otp';
-          renderAuthView(res.username || uname);
+          renderAuthView(res.gmail || gmailVal || uname);
         }).catch(function (e) { UI.toast(e.message, 'error'); })
-          .finally(function () { UI.setButtonLoading(btn, false, 'Mendaftarkan...', 'Daftar & Kirim OTP ke Gmail'); });
+          .finally(function () { UI.setButtonLoading(btn, false, 'Mengirim OTP...', 'Daftar & Kirim OTP ke Gmail'); });
       });
     } else if (authMode === 'otp') {
-      document.getElementById('btnResendOtp').addEventListener('click', function () {
-        var btn = document.getElementById('btnResendOtp');
-        UI.setButtonLoading(btn, true, 'Mengirim...', 'Kirim Ulang OTP');
-        Api.call('auth.resendOtp', { usernameOrGmail: document.getElementById('otpUser').value.trim() })
-          .then(function (r) { UI.toast(r.message, 'success'); })
-          .catch(function (e) { UI.toast(e.message, 'error'); })
-          .finally(function () { UI.setButtonLoading(btn, false, 'Mengirim...', 'Kirim Ulang OTP'); });
-      });
-      document.getElementById('otpForm').addEventListener('submit', function (ev) {
-        ev.preventDefault();
-        var btn = document.getElementById('btnVerifyOtp');
-        var uVal = document.getElementById('otpUser').value.trim();
-        UI.setButtonLoading(btn, true, 'Memverifikasi...', 'Verifikasi Akun');
-        Api.call('auth.verifyOtp', {
-          usernameOrGmail: uVal,
-          otp: document.getElementById('otpCode').value.trim()
-        }).then(function (r) {
-          UI.toast(r.message, 'success');
-          authMode = 'login';
-          renderAuthView(uVal);
-        }).catch(function (e) { UI.toast(e.message, 'error'); })
-          .finally(function () { UI.setButtonLoading(btn, false, 'Memverifikasi...', 'Verifikasi Akun'); });
-      });
+      setupOtpInputsAndAnimation(prefillUser);
     } else {
       document.getElementById('resetReqForm').addEventListener('submit', function (ev) {
         ev.preventDefault();
@@ -319,10 +368,146 @@
     }
   }
 
+  function setupOtpInputsAndAnimation(prefillUser) {
+    var boxes = Array.prototype.slice.call(document.querySelectorAll('.otp-digit-input'));
+    var resendBtn = document.getElementById('btnResendOtp');
+
+    function startResendTimer(secs) {
+      clearOtpTimer();
+      otpResendLeft = secs;
+      resendBtn.disabled = true;
+      resendBtn.textContent = 'Kirim ulang (' + otpResendLeft + 'd)';
+      otpCountdownTimer = setInterval(function () {
+        otpResendLeft--;
+        if (otpResendLeft <= 0) {
+          clearOtpTimer();
+          resendBtn.disabled = false;
+          resendBtn.textContent = 'Kirim Ulang OTP';
+        } else {
+          resendBtn.textContent = 'Kirim ulang (' + otpResendLeft + 'd)';
+        }
+      }, 1000);
+    }
+    startResendTimer(30);
+
+    boxes.forEach(function (box, idx) {
+      box.addEventListener('input', function () {
+        var val = box.value.replace(/[^0-9]/g, '');
+        box.value = val ? val.charAt(0) : '';
+        box.classList.toggle('filled', !!box.value);
+        if (box.value && idx < boxes.length - 1) {
+          boxes[idx + 1].focus();
+        }
+      });
+      box.addEventListener('keydown', function (e) {
+        if (e.key === 'Backspace' && !box.value && idx > 0) {
+          boxes[idx - 1].focus();
+          boxes[idx - 1].value = '';
+          boxes[idx - 1].classList.remove('filled');
+        }
+      });
+      box.addEventListener('paste', function (e) {
+        var clip = (e.clipboardData || window.clipboardData).getData('text') || '';
+        var digits = clip.replace(/[^0-9]/g, '').slice(0, 6);
+        if (digits.length > 0) {
+          e.preventDefault();
+          for (var j = 0; j < boxes.length; j++) {
+            boxes[j].value = digits[j] || '';
+            boxes[j].classList.toggle('filled', !!boxes[j].value);
+          }
+          var focusIdx = Math.min(digits.length, boxes.length - 1);
+          boxes[focusIdx].focus();
+        }
+      });
+    });
+    if (boxes[0]) boxes[0].focus();
+
+    resendBtn.addEventListener('click', function () {
+      var uVal = document.getElementById('otpUser').value.trim();
+      if (!uVal) {
+        UI.toast('Isi Username atau Gmail Anda terlebih dahulu.', 'error');
+        return;
+      }
+      UI.setButtonLoading(resendBtn, true, 'Mengirim...', 'Kirim Ulang OTP');
+      Api.call('auth.resendOtp', { usernameOrGmail: uVal })
+        .then(function (r) {
+          UI.toast(r.message, 'success');
+          startResendTimer(30);
+        })
+        .catch(function (e) {
+          UI.toast(e.message, 'error');
+          resendBtn.disabled = false;
+          resendBtn.textContent = 'Kirim Ulang OTP';
+        });
+    });
+
+    document.getElementById('otpForm').addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var uVal = document.getElementById('otpUser').value.trim();
+      var code = boxes.map(function (b) { return b.value; }).join('');
+      if (!uVal) {
+        UI.toast('Username atau Gmail wajib diisi.', 'error');
+        return;
+      }
+      if (code.length !== 6) {
+        UI.toast('Masukkan lengkap 6 digit kode OTP dari Gmail.', 'error');
+        return;
+      }
+
+      var btn = document.getElementById('btnVerifyOtp');
+      var stage = document.getElementById('otpStage');
+      btn.disabled = true;
+      btn.innerHTML = '<span class="btn-spinner"></span> Memverifikasi...';
+
+      Api.call('auth.verifyOtp', {
+        usernameOrGmail: uVal,
+        otp: code
+      }).then(function (r) {
+        clearOtpTimer();
+        // Stage 1: Connect digits with SVG lines + green/sage button state
+        stage.classList.add('is-converging');
+        btn.innerHTML = UI.svgIcon('check', 15) + ' Terverifikasi';
+
+        setTimeout(function () {
+          // Stage 2: Merge digit boxes into centered check circle
+          stage.classList.add('is-merged');
+        }, 480);
+
+        setTimeout(function () {
+          // Stage 3: Float check badge up & show verified confirmation view
+          var topIcon = document.getElementById('otpTopIcon');
+          topIcon.classList.add('verified');
+          topIcon.innerHTML = UI.svgIcon('check', 22);
+          document.getElementById('otpStageTitle').textContent = 'Akun Terverifikasi';
+          document.getElementById('otpStageSub').textContent = r.message;
+          document.getElementById('otpForm').classList.add('hidden');
+
+          var isAktif = r.statusAkun === 'AKTIF';
+          var vView = document.getElementById('otpVerifiedView');
+          vView.innerHTML = '<div class="otp-verified-rows">' +
+            '<div class="otp-status-row"><div class="otp-status-dot">' + UI.svgIcon('check', 14) + '</div><div><div class="cell-primary">Email Gmail Terkonfirmasi</div><div class="cell-meta">' + UI.escHtml(maskEmailLabel(uVal)) + '</div></div></div>' +
+            '<div class="otp-status-row"><div class="otp-status-dot">' + UI.svgIcon('shield', 14) + '</div><div><div class="cell-primary">' + (isAktif ? 'Akun Aktif & Siap Masuk' : 'Menunggu Persetujuan Pasangan') + '</div><div class="cell-meta">Proteksi sesi otomatis 1 jam</div></div></div>' +
+            '</div>' +
+            '<button type="button" class="btn btn-primary btn-full" id="btnOtpContinue">Lanjutkan ke Masuk</button>';
+          vView.classList.remove('hidden');
+
+          document.getElementById('btnOtpContinue').addEventListener('click', function () {
+            authMode = 'login';
+            renderAuthView(uVal);
+          });
+        }, 980);
+      }).catch(function (e) {
+        UI.toast(e.message, 'error');
+        btn.disabled = false;
+        btn.textContent = 'Verifikasi Kode';
+      });
+    });
+  }
+
   /* ========================================================================
-   * MAIN WORKSPACE SHELL & NAVIGATION
+   * MAIN WORKSPACE SHELL, COLLAPSIBLE SIDEBAR & BACKGROUND PRELOAD
    * ====================================================================== */
-  function showMainShell() {
+  function showMainShell(justLoggedIn) {
     var user = Api.getSavedUser();
     if (!user || !Api.getSessionToken()) {
       showAuthShell();
@@ -335,26 +520,39 @@
     document.getElementById('sidebarUserRole').textContent = user.role;
     document.getElementById('sidebarUserAvatar').textContent = (user.namaLengkap || user.username || 'N').charAt(0).toUpperCase();
 
-    buildNavigation(user);
+    buildNavigation(user, '');
+    startSecurityWatchdog();
     navigateTo(currentRoute, false);
+
+    // Silent background preload of core menus so switching tabs is instant (0ms)
+    if (justLoggedIn || !Api.getCached('checklist.list', { search: '', filter: 'ALL', filter2: 'ALL', limit: 25, offset: 0 })) {
+      Api.call('app.preloadCore', {}).then(function (res) {
+        if (res && res.data) {
+          Api.hydratePreloadBundle(res.data);
+        }
+      }).catch(function () {});
+    }
   }
 
-  function buildNavigation(user) {
+  function buildNavigation(user, searchFilter) {
+    var q = String(searchFilter || '').toLowerCase().trim();
     var navHtml = '';
     for (var g = 0; g < NAV_GROUPS.length; g++) {
       var grp = NAV_GROUPS[g];
       var visibleItems = grp.items.filter(function (it) {
-        return !it.roleOnly || it.roleOnly === user.role;
+        if (it.roleOnly && it.roleOnly !== user.role) return false;
+        if (!q) return true;
+        return it.title.toLowerCase().indexOf(q) !== -1 || it.sub.toLowerCase().indexOf(q) !== -1;
       });
       if (!visibleItems.length) continue;
       navHtml += '<div class="nav-group-label">' + UI.escHtml(grp.label) + '</div>';
       for (var i = 0; i < visibleItems.length; i++) {
         var it = visibleItems[i];
-        navHtml += '<button type="button" class="nav-item" data-route="' + it.id + '">' + UI.svgIcon(it.icon, 16) + '<span>' + UI.escHtml(it.title) + '</span></button>';
+        navHtml += '<button type="button" class="nav-item" data-route="' + it.id + '" title="' + UI.escHtml(it.title) + '">' + UI.svgIcon(it.icon, 16) + '<span>' + UI.escHtml(it.title) + '</span></button>';
       }
     }
     var sidebarNav = document.getElementById('sidebarNav');
-    sidebarNav.innerHTML = navHtml;
+    sidebarNav.innerHTML = navHtml || '<div class="empty-state" style="padding:16px 8px;">Menu tidak ditemukan.</div>';
     sidebarNav.querySelectorAll('[data-route]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         closeDrawer();
@@ -362,27 +560,32 @@
       });
     });
 
-    // Mobile Bottom Nav (4 primary routes + 1 "Lainnya" drawer trigger on the right)
-    var bottomItems = [
-      { id: 'dashboard', label: 'Beranda', icon: 'dashboard' },
-      { id: 'checklist', label: 'Checklist', icon: 'checklist' },
-      { id: 'finance', label: 'Keuangan', icon: 'wallet' },
-      { id: 'weddingDay', label: 'Hari-H', icon: 'qr' }
-    ];
-    var bHtml = '';
-    for (var b = 0; b < bottomItems.length; b++) {
-      bHtml += '<button type="button" class="bottom-nav-btn" data-broute="' + bottomItems[b].id + '">' + UI.svgIcon(bottomItems[b].icon, 18) + '<span>' + bottomItems[b].label + '</span></button>';
-    }
-    bHtml += '<button type="button" class="bottom-nav-btn" id="btnMobileMore">' + UI.svgIcon('more', 18) + '<span>Lainnya</span></button>';
+    if (!searchFilter) {
+      var bottomItems = [
+        { id: 'dashboard', label: 'Beranda', icon: 'dashboard' },
+        { id: 'checklist', label: 'Checklist', icon: 'checklist' },
+        { id: 'finance', label: 'Keuangan', icon: 'wallet' },
+        { id: 'weddingDay', label: 'Hari-H', icon: 'qr' }
+      ];
+      var bHtml = '';
+      for (var b = 0; b < bottomItems.length; b++) {
+        bHtml += '<button type="button" class="bottom-nav-btn" data-broute="' + bottomItems[b].id + '">' + UI.svgIcon(bottomItems[b].icon, 18) + '<span>' + bottomItems[b].label + '</span></button>';
+      }
+      bHtml += '<button type="button" class="bottom-nav-btn" id="btnMobileMore">' + UI.svgIcon('more', 18) + '<span>Lainnya</span></button>';
 
-    var bNav = document.getElementById('mobileBottomNav');
-    bNav.innerHTML = bHtml;
-    bNav.querySelectorAll('[data-broute]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        navigateTo(btn.getAttribute('data-broute'), false);
+      var bNav = document.getElementById('mobileBottomNav');
+      bNav.innerHTML = bHtml;
+      bNav.querySelectorAll('[data-broute]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          navigateTo(btn.getAttribute('data-broute'), false);
+        });
       });
+      document.getElementById('btnMobileMore').addEventListener('click', openDrawer);
+    }
+
+    document.querySelectorAll('[data-route]').forEach(function (el) {
+      el.classList.toggle('active', el.getAttribute('data-route') === currentRoute);
     });
-    document.getElementById('btnMobileMore').addEventListener('click', openDrawer);
   }
 
   function findRouteMeta(routeId) {
@@ -454,7 +657,7 @@
   function loadNotifications() {
     var listEl = document.getElementById('notifList');
     listEl.innerHTML = '<p class="muted-text">Memuat notifikasi...</p>';
-    Api.call('notifications.list', {}).then(function (res) {
+    Api.call('notifications.list', {}, { useCache: true }).then(function (res) {
       if (!res.rows.length) {
         listEl.innerHTML = '<div class="empty-state">Tidak ada notifikasi.</div>';
         return;
@@ -480,6 +683,7 @@
       listEl.querySelectorAll('[data-nread]').forEach(function (btn) {
         btn.addEventListener('click', function () {
           Api.call('notifications.markRead', { id: btn.getAttribute('data-nread') }).then(function () {
+            Api.invalidatePrefixes(['notifications.']);
             loadNotifications();
           });
         });
@@ -494,20 +698,18 @@
    * ====================================================================== */
   document.addEventListener('DOMContentLoaded', function () {
     initStaticIcons();
+    initSidebarCollapsePreference();
 
-    // Auto-configure GAS URL when opened via shared ?gas=https://script.google.com/.../exec link
-    try {
-      var params = new URLSearchParams(window.location.search);
-      var gasParam = params.get('gas');
-      if (gasParam && gasParam.indexOf('https://script.google.com/') === 0) {
-        Api.setGasUrl(gasParam.trim());
-        params.delete('gas');
-        var cleanSearch = params.toString();
-        var cleanUrl = window.location.pathname + (cleanSearch ? '?' + cleanSearch : '') + window.location.hash;
-        window.history.replaceState({}, document.title, cleanUrl);
-        UI.toast('Server GAS otomatis terhubung dari link undangan.', 'success');
-      }
-    } catch (e) {}
+    document.getElementById('btnCollapseSidebar').addEventListener('click', function () {
+      document.body.classList.toggle('sidebar-collapsed');
+      localStorage.setItem(LS_SIDEBAR_COLLAPSED, document.body.classList.contains('sidebar-collapsed') ? '1' : '0');
+      syncSidebarCollapseIcon();
+    });
+
+    document.getElementById('sidebarMenuSearch').addEventListener('input', function (e) {
+      var user = Api.getSavedUser();
+      if (user) buildNavigation(user, e.target.value);
+    });
 
     document.getElementById('btnToggleDrawer').addEventListener('click', openDrawer);
     document.getElementById('btnCloseSidebar').addEventListener('click', closeDrawer);
@@ -524,6 +726,7 @@
 
     document.getElementById('btnMarkAllNotif').addEventListener('click', function () {
       Api.call('notifications.markRead', { id: 'ALL' }).then(function () {
+        Api.invalidatePrefixes(['notifications.']);
         loadNotifications();
         UI.toast('Semua notifikasi ditandai dibaca.', 'success');
       });
@@ -533,6 +736,7 @@
       var b = document.getElementById('btnRunReminderNow');
       UI.setButtonLoading(b, true, 'Memindai...', 'Cek Pengingat');
       Api.call('notifications.runReminder', {}).then(function (r) {
+        Api.invalidatePrefixes(['notifications.']);
         loadNotifications();
         UI.toast('Selesai: ' + r.totalAlerts + ' pengingat aktif.', 'success');
       }).catch(function (e) { UI.toast(e.message, 'error'); })
@@ -541,6 +745,7 @@
 
     document.getElementById('btnSidebarLogout').addEventListener('click', function () {
       UI.confirmDialog('Keluar Sesi', 'Apakah Anda yakin ingin keluar dari aplikasi?', function () {
+        stopSecurityWatchdog();
         Api.call('auth.logout', { sessionToken: Api.getSessionToken() }).catch(function () {})
           .finally(function () {
             Api.clearSession();
@@ -550,7 +755,15 @@
     });
 
     if (Api.getGasUrl() && Api.getSessionToken() && Api.getSavedUser()) {
-      showMainShell();
+      var exp = Api.getSessionExpiry();
+      var nowWib = nowWibString();
+      if (exp && nowWib && nowWib >= exp) {
+        Api.clearSession();
+        UI.toast('Sesi sebelumnya telah kedaluwarsa (1 jam). Silakan login ulang.', 'error');
+        showAuthShell();
+      } else {
+        showMainShell(false);
+      }
     } else {
       showAuthShell();
     }

@@ -33,7 +33,14 @@ window.NikahanUI = (function () {
   function svgIcon(name, size) {
     var s = size || 18;
     var paths = {
+      rings: '<circle cx="9.2" cy="14" r="5.2"/><circle cx="14.8" cy="14" r="5.2"/><path d="M12 4.5l1.5 1.8L12 8.1l-1.5-1.8z"/>',
       heart: '<path d="M12 21s-7-4.35-9.33-8.54C.74 9.01 2.24 4.5 6.5 4.5c2.12 0 4.02 1.15 5.5 2.9 1.48-1.75 3.38-2.9 5.5-2.9 4.26 0 5.76 4.51 3.83 7.96C19 16.65 12 21 12 21z"/>',
+      search: '<circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>',
+      chevronLeft: '<polyline points="15 18 9 12 15 6"/>',
+      chevronRight: '<polyline points="9 18 15 12 9 6"/>',
+      check: '<polyline points="20 6 9 17 4 12"/>',
+      mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><polyline points="3 7 12 13 21 7"/>',
+      logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>',
       dashboard: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
       checklist: '<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
       wallet: '<path d="M21 12V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5z"/><path d="M16 12h5"/>',

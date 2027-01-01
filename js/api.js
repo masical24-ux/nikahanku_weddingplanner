@@ -1,5 +1,5 @@
 /**
- * NikahanKu — API Client, Session Storage & In-Memory Cache
+ * NikahanKu — API Client, Session Storage & Multi-Layer Cache
  * Menggunakan POST text/plain;charset=utf-8 agar bebas blokir CORS GAS.
  */
 
@@ -7,8 +7,25 @@ window.NikahanApi = (function () {
   var LS_GAS_URL = 'nikahanku_gas_url';
   var LS_SESSION_TOKEN = 'nikahanku_session_token';
   var LS_USER = 'nikahanku_user';
+  var LS_EXPIRES_AT = 'nikahanku_expires_at';
+  var SS_CACHE = 'nikahanku_cache_v1';
 
-  var memoryCache = {};
+  var memoryCache = loadSessionMirror_();
+
+  function loadSessionMirror_() {
+    try {
+      var raw = sessionStorage.getItem(SS_CACHE);
+      return raw ? JSON.parse(raw) : {};
+    } catch (e) {
+      return {};
+    }
+  }
+
+  function saveSessionMirror_() {
+    try {
+      sessionStorage.setItem(SS_CACHE, JSON.stringify(memoryCache));
+    } catch (e) {}
+  }
 
   function getGasUrl() {
     var saved = localStorage.getItem(LS_GAS_URL) || '';
@@ -27,14 +44,20 @@ window.NikahanApi = (function () {
     return localStorage.getItem(LS_SESSION_TOKEN) || '';
   }
 
-  function setSession(token, user) {
+  function getSessionExpiry() {
+    return localStorage.getItem(LS_EXPIRES_AT) || '';
+  }
+
+  function setSession(token, user, expiresAt) {
     if (token) localStorage.setItem(LS_SESSION_TOKEN, token);
     if (user) localStorage.setItem(LS_USER, JSON.stringify(user));
+    if (expiresAt) localStorage.setItem(LS_EXPIRES_AT, String(expiresAt));
   }
 
   function clearSession() {
     localStorage.removeItem(LS_SESSION_TOKEN);
     localStorage.removeItem(LS_USER);
+    localStorage.removeItem(LS_EXPIRES_AT);
     invalidateAllCache();
   }
 
@@ -59,6 +82,7 @@ window.NikahanApi = (function () {
   function setCached(action, payload, data) {
     var key = makeCacheKey(action, payload);
     memoryCache[key] = data;
+    saveSessionMirror_();
   }
 
   function invalidatePrefixes(prefixes) {
@@ -71,10 +95,28 @@ window.NikahanApi = (function () {
         }
       }
     }
+    saveSessionMirror_();
   }
 
   function invalidateAllCache() {
     memoryCache = {};
+    try {
+      sessionStorage.removeItem(SS_CACHE);
+    } catch (e) {}
+  }
+
+  function hydratePreloadBundle(bundle) {
+    if (!bundle) return;
+    var basePage = { search: '', filter: 'ALL', filter2: 'ALL', limit: 25, offset: 0 };
+    var budgetPage = { search: '', filter: 'ALL', limit: 30, offset: 0 };
+    if (bundle.profile) setCached('profile.get', {}, bundle.profile);
+    if (bundle.checklist) setCached('checklist.list', basePage, bundle.checklist);
+    if (bundle.budget) setCached('budget.list', budgetPage, bundle.budget);
+    if (bundle.vendors) setCached('vendors.list', basePage, bundle.vendors);
+    if (bundle.guests) setCached('guests.list', basePage, bundle.guests);
+    if (bundle.calendar) setCached('calendar.list', { search: '', filter: 'ALL', limit: 30, offset: 0 }, bundle.calendar);
+    if (bundle.documents) setCached('documents.list', budgetPage, bundle.documents);
+    if (bundle.notifications) setCached('notifications.list', {}, bundle.notifications);
   }
 
   function call(action, payload, options) {
@@ -111,16 +153,16 @@ window.NikahanApi = (function () {
           }
           var trimmed = String(rawText || '').trim();
           if (!trimmed) {
-            throw new Error('Server GAS mengembalikan respons kosong. Pastikan Web App sudah di-deploy sebagai versi terbaru.');
+            throw new Error('Server GAS mengembalikan respons kosong.');
           }
           if (trimmed.charAt(0) === '<' || trimmed.toLowerCase().indexOf('<!doctype') === 0) {
-            throw new Error('Server GAS membalas halaman HTML (bukan JSON). Pastikan URL berakhiran /exec dan deployment GAS diset "Who has access: Anyone".');
+            throw new Error('Server GAS mengembalikan halaman HTML. Pastikan akses GAS diset "Anyone" dan URL berakhiran /exec.');
           }
           var data;
           try {
             data = JSON.parse(trimmed);
           } catch (parseErr) {
-            throw new Error('Respons server bukan JSON valid: ' + trimmed.slice(0, 120));
+            throw new Error('Respons server bukan JSON valid.');
           }
           return data;
         });
@@ -133,7 +175,7 @@ window.NikahanApi = (function () {
               window.onNikahanUnauthorized(data.error);
             }
           }
-          var errMsg = (data && data.error) ? data.error : ('Respons server tidak valid: ' + JSON.stringify(data || {}).slice(0, 140));
+          var errMsg = (data && data.error) ? data.error : 'Permintaan ke server gagal.';
           throw new Error(errMsg);
         }
         if (opts.useCache) {
@@ -143,48 +185,18 @@ window.NikahanApi = (function () {
       });
   }
 
-  function testConnection(customUrl) {
-    var url = String(customUrl || getGasUrl() || '').trim();
-    if (!url) {
-      return Promise.reject(new Error('URL Server GAS masih kosong.'));
-    }
-    var pingUrl = url + (url.indexOf('?') === -1 ? '?' : '&') + 'action=ping';
-    return fetch(pingUrl, { method: 'GET' })
-      .then(function (res) {
-        return res.text().then(function (rawText) {
-          if (!res.ok) throw new Error('HTTP Error ' + res.status);
-          var trimmed = String(rawText || '').trim();
-          if (trimmed.charAt(0) === '<') {
-            throw new Error('Akses ditolak / butuh login Google. Pastikan URL /exec dan akses GAS = "Anyone".');
-          }
-          var data = JSON.parse(trimmed);
-          if (!data || !data.ok) {
-            throw new Error((data && data.error) ? data.error : 'Endpoint tidak merespons format NikahanKu API.');
-          }
-          return data;
-        });
-      });
-  }
-
-  function buildShareLink(customUrl) {
-    var url = String(customUrl || getGasUrl() || '').trim();
-    var base = window.location.origin + window.location.pathname;
-    if (!url) return base;
-    return base + '?gas=' + encodeURIComponent(url);
-  }
-
   return {
     getGasUrl: getGasUrl,
     setGasUrl: setGasUrl,
     getSessionToken: getSessionToken,
+    getSessionExpiry: getSessionExpiry,
     setSession: setSession,
     clearSession: clearSession,
     getSavedUser: getSavedUser,
     call: call,
-    testConnection: testConnection,
-    buildShareLink: buildShareLink,
     getCached: getCached,
     setCached: setCached,
+    hydratePreloadBundle: hydratePreloadBundle,
     invalidatePrefixes: invalidatePrefixes,
     invalidateAllCache: invalidateAllCache
   };

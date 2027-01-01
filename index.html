@@ -32,12 +32,17 @@
         <div class="sidebar-header">
           <div class="brand-row">
             <div class="brand-mark" id="sidebarBrandIcon"></div>
-            <div>
+            <div class="brand-text-wrap">
               <div class="brand-name" id="sidebarAppName">NikahanKu</div>
               <div class="brand-couple" id="sidebarCoupleLabel">Memuat profil...</div>
             </div>
           </div>
+          <button type="button" class="icon-btn sidebar-collapse-btn" id="btnCollapseSidebar" title="Perkecil / Perluas Sidebar" aria-label="Perkecil atau Perluas Menu"></button>
           <button type="button" class="icon-btn mobile-only-btn" id="btnCloseSidebar" aria-label="Tutup Menu"></button>
+        </div>
+        <div class="sidebar-search-wrap">
+          <span class="sidebar-search-icon" id="sidebarSearchIcon"></span>
+          <input type="search" class="sidebar-search-input" id="sidebarMenuSearch" placeholder="Cari menu...">
         </div>
         <nav id="sidebarNav" class="sidebar-nav"></nav>
         <div class="sidebar-footer">
@@ -48,7 +53,10 @@
               <div class="user-role-badge" id="sidebarUserRole">-</div>
             </div>
           </div>
-          <button type="button" class="btn btn-ghost btn-sm btn-full" id="btnSidebarLogout">Keluar Sesi</button>
+          <button type="button" class="btn btn-ghost btn-sm btn-full" id="btnSidebarLogout" title="Keluar Sesi">
+            <span id="sidebarLogoutIcon"></span>
+            <span class="logout-label">Keluar Sesi</span>
+          </button>
         </div>
       </aside>
 

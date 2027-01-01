@@ -308,42 +308,14 @@ window.NikahanViewsAdmin = (function () {
       var html = '<div class="card"><div class="card-header"><h3 class="card-title">Application Settings &amp; Validasi (#43, #44)</h3></div>' +
         '<form id="appSettingsForm"><div class="form-grid">' +
         '<div class="form-group"><label class="form-label">Nama Aplikasi</label><input class="form-control" id="stAppName" value="' + UI.escHtml(m.APP_NAME || 'NikahanKu') + '"></div>' +
-        '<div class="form-group"><label class="form-label">Durasi Sesi Login (Jam)</label><input type="number" min="1" max="720" class="form-control" id="stSessionHrs" value="' + UI.escHtml(m.SESSION_HOURS || '24') + '"></div>' +
+        '<div class="form-group"><label class="form-label">Durasi Sesi Login (Maks. 1 Jam)</label><input type="number" min="1" max="1" class="form-control" id="stSessionHrs" value="' + UI.escHtml(m.SESSION_HOURS || '1') + '" readonly></div>' +
         '<div class="form-group"><label class="form-label">Ambang Pengingat Otomatis (H-Hari)</label><input type="number" min="1" max="60" class="form-control" id="stRemDays" value="' + UI.escHtml(m.REMINDER_DAYS_BEFORE || '7') + '"></div>' +
         '<div class="form-group"><label class="form-label">ID Folder Backup Google Drive (Opsional)</label><input class="form-control" id="stBackupId" placeholder="Kosongkan untuk folder otomatis" value="' + UI.escHtml(m.BACKUP_FOLDER_ID || '') + '"></div>' +
         '<div class="form-group full"><label class="form-label">Email Tambahan Penerima Pengingat (Pisahkan Koma)</label><input class="form-control" id="stRemEmails" placeholder="wo@gmail.com, keluarga@gmail.com" value="' + UI.escHtml(m.REMINDER_EMAILS || '') + '"></div>' +
         '<div class="form-group full"><label class="form-label">URL Web App Google Apps Script (Tersimpan di Perangkat Ini)</label><input class="form-control" id="stGasUrl" value="' + UI.escHtml(Api.getGasUrl()) + '"></div>' +
-        '</div><div class="modal-actions" style="justify-content:space-between;flex-wrap:wrap;">' +
-        '<div class="row-actions">' +
-        '<button type="button" class="btn btn-secondary btn-sm" id="btnSettingsPing">Tes Koneksi</button>' +
-        '<button type="button" class="btn btn-ghost btn-sm" id="btnSettingsCopyLink">Salin Link Multi-Device</button>' +
-        '</div>' +
+        '</div><div class="modal-actions">' +
         '<button type="submit" class="btn btn-primary" id="btnSaveSettings">Simpan Pengaturan</button></div></form></div>';
       body.innerHTML = html;
-
-      document.getElementById('btnSettingsPing').addEventListener('click', function () {
-        var btn = document.getElementById('btnSettingsPing');
-        var val = document.getElementById('stGasUrl').value.trim();
-        UI.setButtonLoading(btn, true, 'Menguji...', 'Tes Koneksi');
-        Api.testConnection(val).then(function (r) {
-          UI.toast('Server terhubung: ' + (r.app || 'NikahanKu API'), 'success');
-        }).catch(function (e) { UI.toast(e.message, 'error'); })
-          .finally(function () { UI.setButtonLoading(btn, false, 'Menguji...', 'Tes Koneksi'); });
-      });
-
-      document.getElementById('btnSettingsCopyLink').addEventListener('click', function () {
-        var val = document.getElementById('stGasUrl').value.trim();
-        var link = Api.buildShareLink(val);
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(link).then(function () {
-            UI.toast('Link akses multi-device berhasil disalin!', 'success');
-          }).catch(function () {
-            UI.openModal('Link Akses Multi-Device', '<p class="muted-text">Bagikan link ini ke pasangan, keluarga, atau WO:</p><input class="form-control" readonly value="' + UI.escHtml(link) + '">');
-          });
-        } else {
-          UI.openModal('Link Akses Multi-Device', '<p class="muted-text">Bagikan link ini ke pasangan, keluarga, atau WO:</p><input class="form-control" readonly value="' + UI.escHtml(link) + '">');
-        }
-      });
 
       document.getElementById('appSettingsForm').addEventListener('submit', function (ev) {
         ev.preventDefault();
