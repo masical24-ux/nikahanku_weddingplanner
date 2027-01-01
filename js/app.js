@@ -248,9 +248,6 @@
         '<form id="otpForm">' +
         (!prefillUser ? '<div class="form-group" style="text-align:left;"><label class="form-label">Username atau Gmail *</label><input class="form-control" id="otpUser" required value=""></div>' : '<input type="hidden" id="otpUser" value="' + UI.escHtml(prefillUser) + '">') +
         '<div class="otp-grid-wrap">' +
-        '<svg class="otp-connector-svg" viewBox="0 0 340 50" preserveAspectRatio="none" aria-hidden="true">' +
-        '<path class="otp-connector-line" d="M 28 25 L 85 25 L 142 25 L 198 25 L 255 25 L 312 25"/>' +
-        '</svg>' +
         '<div class="otp-digit-grid" id="otpDigitGrid">' +
         '<input type="text" inputmode="numeric" maxlength="1" class="otp-digit-input" data-otp-idx="0" autocomplete="one-time-code" aria-label="Digit 1">' +
         '<input type="text" inputmode="numeric" maxlength="1" class="otp-digit-input" data-otp-idx="1" aria-label="Digit 2">' +
@@ -259,7 +256,12 @@
         '<input type="text" inputmode="numeric" maxlength="1" class="otp-digit-input" data-otp-idx="4" aria-label="Digit 5">' +
         '<input type="text" inputmode="numeric" maxlength="1" class="otp-digit-input" data-otp-idx="5" aria-label="Digit 6">' +
         '</div>' +
-        '<div class="otp-merge-badge" id="otpMergeBadge">' + UI.svgIcon('check', 26) + '</div>' +
+        '<div class="otp-check-ring-wrap" aria-hidden="true">' +
+        '<svg class="otp-check-svg" viewBox="0 0 52 52">' +
+        '<circle class="otp-ring-circle" cx="26" cy="26" r="24"/>' +
+        '<path class="otp-ring-check" d="M15 27 L23 34 L37 18"/>' +
+        '</svg>' +
+        '</div>' +
         '</div>' +
         '<button type="submit" class="btn btn-primary btn-full" id="btnVerifyOtp">Verifikasi Kode</button>' +
         '<div style="margin-top:12px;display:flex;justify-content:center;align-items:center;gap:8px;">' +
@@ -308,11 +310,22 @@
           if (res.dashboard) {
             Api.setCached('dashboard.get', {}, { ok: true, data: res.dashboard });
           }
-          UI.toast('Selamat datang, ' + res.user.namaLengkap + '!', 'success');
-          showMainShell(true);
+          // Login welcome animation before transitioning to Dashboard
+          var authCard = document.querySelector('.auth-card');
+          container.innerHTML = '<div class="auth-welcome-state">' +
+            '<div class="welcome-rings-badge">' + UI.svgIcon('rings', 28) + '</div>' +
+            '<h3 class="otp-title">Selamat Datang</h3>' +
+            '<p class="otp-sub" style="margin-bottom:0;">Halo <strong>' + UI.escHtml(res.user.namaLengkap || res.user.username) + '</strong>, menyiapkan ruang persiapan pernikahan Anda...</p>' +
+            '</div>';
+          setTimeout(function () {
+            if (authCard) authCard.classList.add('is-leaving');
+            setTimeout(function () {
+              if (authCard) authCard.classList.remove('is-leaving');
+              showMainShell(true);
+            }, 280);
+          }, 520);
         }).catch(function (e) {
           UI.toast(e.message, 'error');
-        }).finally(function () {
           btn.disabled = false;
           btn.textContent = 'Masuk ke Aplikasi';
         });
@@ -464,17 +477,17 @@
         otp: code
       }).then(function (r) {
         clearOtpTimer();
-        // Stage 1: Connect digits with SVG lines + green/sage button state
-        stage.classList.add('is-converging');
+        // Stage 1: Sequential wave lift across 6 digits
+        stage.classList.add('is-wave');
         btn.innerHTML = UI.svgIcon('check', 15) + ' Terverifikasi';
 
         setTimeout(function () {
-          // Stage 2: Merge digit boxes into centered check circle
+          // Stage 2: Collapse digits & stroke-draw SVG check ring
           stage.classList.add('is-merged');
         }, 480);
 
         setTimeout(function () {
-          // Stage 3: Float check badge up & show verified confirmation view
+          // Stage 3: Morph into verified confirmation summary
           var topIcon = document.getElementById('otpTopIcon');
           topIcon.classList.add('verified');
           topIcon.innerHTML = UI.svgIcon('check', 22);
@@ -495,9 +508,15 @@
             authMode = 'login';
             renderAuthView(uVal);
           });
-        }, 980);
+        }, 1250);
       }).catch(function (e) {
         UI.toast(e.message, 'error');
+        var grid = document.getElementById('otpDigitGrid');
+        if (grid) {
+          grid.classList.remove('is-shake');
+          void grid.offsetWidth;
+          grid.classList.add('is-shake');
+        }
         btn.disabled = false;
         btn.textContent = 'Verifikasi Kode';
       });
@@ -524,9 +543,9 @@
     startSecurityWatchdog();
     navigateTo(currentRoute, false);
 
-    // Silent background preload of core menus so switching tabs is instant (0ms)
-    if (justLoggedIn || !Api.getCached('checklist.list', { search: '', filter: 'ALL', filter2: 'ALL', limit: 25, offset: 0 })) {
-      Api.call('app.preloadCore', {}).then(function (res) {
+    // Silent one-shot background bootstrap of ALL modules so switching any menu is instant (0ms)
+    if (justLoggedIn || !Api.getCached('finance.report', {})) {
+      Api.call('app.bootstrapAll', {}).then(function (res) {
         if (res && res.data) {
           Api.hydratePreloadBundle(res.data);
         }
@@ -612,6 +631,9 @@
     });
 
     var container = document.getElementById('viewContainer');
+    container.classList.remove('view-animate-in');
+    void container.offsetWidth;
+    container.classList.add('view-animate-in');
     switch (currentRoute) {
       case 'dashboard': window.NikahanViewsCore.renderDashboard(container, forceRefresh); break;
       case 'profile': window.NikahanViewsCore.renderProfile(container, forceRefresh); break;

@@ -244,16 +244,28 @@ window.NikahanViewsDay = (function () {
             var newSt = btn.getAttribute('data-setst');
             var item = rows.find(function (x) { return x[0] === id; });
             if (!item) return;
-            UI.setButtonLoading(btn, true, '...', newSt);
+            // Optimistic UI update immediately
+            item[8] = newSt;
+            var trEl = btn.closest('tr');
+            if (trEl) {
+              var monCell = trEl.querySelectorAll('td')[3];
+              var badgeEl = monCell && monCell.querySelector('.badge');
+              if (badgeEl) {
+                badgeEl.className = UI.badgeClass(newSt);
+                badgeEl.textContent = newSt;
+              }
+              btn.remove();
+            }
             Api.call('rundown.save', {
               id: item[0], sesi: item[1], waktuMulai: item[2], waktuSelesai: item[3],
               kegiatan: item[4], lokasi: item[5], pic: item[6], vendor: item[7], status: newSt, catatan: item[9]
             }).then(function () {
               Api.invalidatePrefixes(['rundown.', 'recap.']);
               UI.toast('Status acara diperbarui: ' + newSt, 'success');
+            }).catch(function (e) {
+              UI.toast(e.message, 'error');
               load(true);
-            }).catch(function (e) { UI.toast(e.message, 'error'); })
-              .finally(function () { UI.setButtonLoading(btn, false, '...', newSt); });
+            });
           });
         });
 

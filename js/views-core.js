@@ -227,16 +227,27 @@ window.NikahanViewsCore = (function () {
             var item = res.rows.find(function (x) { return x[0] === id; });
             if (act === 'edit' && item) openChecklistModal(item, function () { loadList(true); });
             if (act === 'done' && item) {
-              UI.setButtonLoading(btn, true, '...', 'Selesai');
+              // Optimistic UI update immediately
+              item[7] = 'Selesai';
+              var trEl = btn.closest('tr');
+              if (trEl) {
+                var badgeEl = trEl.querySelectorAll('td')[4] && trEl.querySelectorAll('td')[4].querySelector('.badge');
+                if (badgeEl) {
+                  badgeEl.className = UI.badgeClass('Selesai');
+                  badgeEl.textContent = 'Selesai';
+                }
+                btn.remove();
+              }
               Api.call('checklist.save', {
                 id: item[0], judul: item[1], kategori: item[2], fase: item[3], deadline: item[4],
                 prioritas: item[5], pic: item[6], status: 'Selesai', isAuto: item[8], catatan: item[9]
               }).then(function () {
                 Api.invalidatePrefixes(['checklist.', 'dashboard.']);
                 UI.toast('Tugas ditandai selesai.', 'success');
+              }).catch(function (e) {
+                UI.toast(e.message, 'error');
                 loadList(true);
-              }).catch(function (e) { UI.toast(e.message, 'error'); })
-                .finally(function () { UI.setButtonLoading(btn, false, '...', 'Selesai'); });
+              });
             }
             if (act === 'del') {
               UI.confirmDialog('Hapus Tugas', 'Hapus tugas ' + id + '?', function () {

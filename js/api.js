@@ -71,7 +71,13 @@ window.NikahanApi = (function () {
   }
 
   function makeCacheKey(action, payload) {
-    return action + '::' + JSON.stringify(payload || {});
+    var p = payload || {};
+    var keys = Object.keys(p).sort();
+    var norm = {};
+    for (var i = 0; i < keys.length; i++) {
+      norm[keys[i]] = p[keys[i]];
+    }
+    return action + '::' + JSON.stringify(norm);
   }
 
   function getCached(action, payload) {
@@ -107,15 +113,40 @@ window.NikahanApi = (function () {
 
   function hydratePreloadBundle(bundle) {
     if (!bundle) return;
-    var basePage = { search: '', filter: 'ALL', filter2: 'ALL', limit: 25, offset: 0 };
-    var budgetPage = { search: '', filter: 'ALL', limit: 30, offset: 0 };
+    var p25 = { search: '', filter: 'ALL', offset: 0, limit: 25 };
+    var p25f2 = { search: '', filter: 'ALL', filter2: 'ALL', offset: 0, limit: 25 };
+    var p30 = { search: '', filter: 'ALL', offset: 0, limit: 30 };
+    var p60 = { search: '', filter: 'ALL', offset: 0, limit: 60 };
+
+    if (bundle.dashboard) setCached('dashboard.get', {}, bundle.dashboard);
     if (bundle.profile) setCached('profile.get', {}, bundle.profile);
-    if (bundle.checklist) setCached('checklist.list', basePage, bundle.checklist);
-    if (bundle.budget) setCached('budget.list', budgetPage, bundle.budget);
-    if (bundle.vendors) setCached('vendors.list', basePage, bundle.vendors);
-    if (bundle.guests) setCached('guests.list', basePage, bundle.guests);
-    if (bundle.calendar) setCached('calendar.list', { search: '', filter: 'ALL', limit: 30, offset: 0 }, bundle.calendar);
-    if (bundle.documents) setCached('documents.list', budgetPage, bundle.documents);
+    if (bundle.checklist) setCached('checklist.list', p25f2, bundle.checklist);
+    if (bundle.budget) setCached('budget.list', p30, bundle.budget);
+    if (bundle.vendors) setCached('vendors.list', p25, bundle.vendors);
+    if (bundle.guests) {
+      setCached('guests.list', p25f2, bundle.guests);
+      setCached('guests.list', p30, bundle.guests);
+    }
+    if (bundle.calendar) setCached('calendar.list', p30, bundle.calendar);
+    if (bundle.documents) setCached('documents.list', p30, bundle.documents);
+    if (bundle.attire) setCached('attire.list', p25, bundle.attire);
+    if (bundle.decoration) setCached('decoration.list', p25, bundle.decoration);
+    if (bundle.catering) setCached('catering.list', p25, bundle.catering);
+    if (bundle.souvenirs) setCached('souvenirs.list', p25, bundle.souvenirs);
+    if (bundle.gifts) setCached('gifts.list', p25, bundle.gifts);
+    if (bundle.media) setCached('media.list', p25, bundle.media);
+    if (bundle.packing) setCached('packing.list', p25, bundle.packing);
+    if (bundle.transactions) setCached('transactions.list', p25, bundle.transactions);
+    if (bundle.vendorPayments) setCached('vendorPayments.list', p25, bundle.vendorPayments);
+    if (bundle.familyContributions) setCached('familyContributions.list', p25, bundle.familyContributions);
+    if (bundle.financeReport) setCached('finance.report', {}, bundle.financeReport);
+    if (bundle.rundown) setCached('rundown.list', p60, bundle.rundown);
+    if (bundle.emergency) setCached('emergency.list', p25, bundle.emergency);
+    if (bundle.coordinator) setCached('coordinator.list', p25, bundle.coordinator);
+    if (bundle.postWedding) setCached('postWedding.list', p25, bundle.postWedding);
+    if (bundle.thankYou) setCached('thankYou.list', p25, bundle.thankYou);
+    if (bundle.archive) setCached('archive.list', p25, bundle.archive);
+    if (bundle.recap) setCached('recap.get', {}, bundle.recap);
     if (bundle.notifications) setCached('notifications.list', {}, bundle.notifications);
   }
 
