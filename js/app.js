@@ -61,8 +61,8 @@
   ];
 
   function initStaticIcons() {
-    document.getElementById('authBrandIcon').innerHTML = UI.svgIcon('rings', 21);
-    document.getElementById('sidebarBrandIcon').innerHTML = UI.svgIcon('rings', 19);
+    document.getElementById('authBrandIcon').innerHTML = UI.svgIcon('doveRings', 32);
+    document.getElementById('sidebarBrandIcon').innerHTML = UI.svgIcon('doveRings', 30);
     document.getElementById('btnCloseSidebar').innerHTML = UI.svgIcon('close', 18);
     document.getElementById('btnToggleDrawer').innerHTML = UI.svgIcon('menu', 18);
     document.getElementById('btnGlobalRefresh').innerHTML = UI.svgIcon('refresh', 17);
@@ -83,8 +83,12 @@
   }
 
   function initSidebarCollapsePreference() {
-    if (localStorage.getItem(LS_SIDEBAR_COLLAPSED) === '1') {
+    // Desktop default: auto-collapse until cursor hovers over sidebar (unless explicitly pinned open)
+    var pinned = localStorage.getItem(LS_SIDEBAR_COLLAPSED) === 'pinned';
+    if (!pinned && window.innerWidth > 1024) {
       document.body.classList.add('sidebar-collapsed');
+    } else {
+      document.body.classList.remove('sidebar-collapsed');
     }
     syncSidebarCollapseIcon();
   }
@@ -310,20 +314,35 @@
           if (res.dashboard) {
             Api.setCached('dashboard.get', {}, { ok: true, data: res.dashboard });
           }
-          // Login welcome animation before transitioning to Dashboard
+          // Preload all modules in parallel during the 3-second welcome animation
+          Api.call('app.bootstrapAll', {}).then(function (bRes) {
+            if (bRes && bRes.data) {
+              Api.hydratePreloadBundle(bRes.data);
+            }
+          }).catch(function () {});
+
+          var roleLabels = {
+            PASANGAN: 'Pasangan (Admin Penuh)',
+            KELUARGA: 'Keluarga',
+            WO: 'Wedding Organizer / Panitia'
+          };
+          var roleText = roleLabels[res.user.role] || res.user.role;
           var authCard = document.querySelector('.auth-card');
           container.innerHTML = '<div class="auth-welcome-state">' +
-            '<div class="welcome-rings-badge">' + UI.svgIcon('rings', 28) + '</div>' +
+            '<div class="welcome-rings-badge">' + UI.svgIcon('doveRings', 48) + '</div>' +
             '<h3 class="otp-title">Selamat Datang</h3>' +
-            '<p class="otp-sub" style="margin-bottom:0;">Halo <strong>' + UI.escHtml(res.user.namaLengkap || res.user.username) + '</strong>, menyiapkan ruang persiapan pernikahan Anda...</p>' +
+            '<p class="otp-sub" style="margin-bottom:4px;">Halo <strong>' + UI.escHtml(res.user.namaLengkap || res.user.username) + '</strong></p>' +
+            '<div class="welcome-role-pill">' + UI.svgIcon('shield', 13) + '<span>Role: ' + UI.escHtml(roleText) + '</span></div>' +
+            '<div class="welcome-progress-track"><div class="welcome-progress-fill"></div></div>' +
+            '<p class="muted-text" style="margin-top:10px;">Menyiapkan ruang persiapan pernikahan Anda...</p>' +
             '</div>';
           setTimeout(function () {
             if (authCard) authCard.classList.add('is-leaving');
             setTimeout(function () {
               if (authCard) authCard.classList.remove('is-leaving');
               showMainShell(true);
-            }, 280);
-          }, 520);
+            }, 300);
+          }, 2700);
         }).catch(function (e) {
           UI.toast(e.message, 'error');
           btn.disabled = false;
@@ -723,9 +742,38 @@
     initSidebarCollapsePreference();
 
     document.getElementById('btnCollapseSidebar').addEventListener('click', function () {
-      document.body.classList.toggle('sidebar-collapsed');
-      localStorage.setItem(LS_SIDEBAR_COLLAPSED, document.body.classList.contains('sidebar-collapsed') ? '1' : '0');
+      var isCurrentlyPinned = localStorage.getItem(LS_SIDEBAR_COLLAPSED) === 'pinned';
+      if (isCurrentlyPinned) {
+        localStorage.removeItem(LS_SIDEBAR_COLLAPSED);
+        document.body.classList.add('sidebar-collapsed');
+      } else {
+        localStorage.setItem(LS_SIDEBAR_COLLAPSED, 'pinned');
+        document.body.classList.remove('sidebar-collapsed');
+      }
       syncSidebarCollapseIcon();
+    });
+
+    // Desktop Hover Auto-Open & Auto-Close Sidebar
+    var sidebarEl = document.getElementById('sidebar');
+    var hoverCloseTimer = null;
+    sidebarEl.addEventListener('mouseenter', function () {
+      if (window.innerWidth <= 1024) return;
+      if (hoverCloseTimer) {
+        clearTimeout(hoverCloseTimer);
+        hoverCloseTimer = null;
+      }
+      document.body.classList.remove('sidebar-collapsed');
+      syncSidebarCollapseIcon();
+    });
+    sidebarEl.addEventListener('mouseleave', function () {
+      if (window.innerWidth <= 1024) return;
+      if (localStorage.getItem(LS_SIDEBAR_COLLAPSED) === 'pinned') return;
+      var searchInp = document.getElementById('sidebarMenuSearch');
+      if (searchInp && document.activeElement === searchInp) return;
+      hoverCloseTimer = setTimeout(function () {
+        document.body.classList.add('sidebar-collapsed');
+        syncSidebarCollapseIcon();
+      }, 140);
     });
 
     document.getElementById('sidebarMenuSearch').addEventListener('input', function (e) {

@@ -40,6 +40,16 @@ window.NikahanViewsCore = (function () {
       html += '<div style="background:rgba(176,141,87,0.28);padding:10px 14px;border-radius:10px;text-align:center;min-width:92px;"><div style="font-size:11px;opacity:0.9;">Resepsi</div><div style="font-size:20px;font-weight:700;">' + UI.escHtml(resepsiLabel) + '</div></div>';
       html += '</div></div></div>';
 
+      // Quick Actions Bar
+      html += '<div class="quick-actions-bar">';
+      html += '<button type="button" class="quick-action-chip" data-nav="checklist">' + UI.svgIcon('checklist', 15) + '<span>Checklist Tugas</span></button>';
+      html += '<button type="button" class="quick-action-chip" data-nav="finance">' + UI.svgIcon('wallet', 15) + '<span>Catat Keuangan</span></button>';
+      html += '<button type="button" class="quick-action-chip" data-nav="guests">' + UI.svgIcon('users', 15) + '<span>Kelola Tamu &amp; QR</span></button>';
+      html += '<button type="button" class="quick-action-chip" data-nav="weddingDay">' + UI.svgIcon('qr', 15) + '<span>Check-in Hari-H</span></button>';
+      html += '<button type="button" class="quick-action-chip" data-nav="documents">' + UI.svgIcon('doc', 15) + '<span>Dokumen KUA</span></button>';
+      html += '<button type="button" class="quick-action-chip" data-nav="reports">' + UI.svgIcon('download', 15) + '<span>Export PDF/Excel</span></button>';
+      html += '</div>';
+
       // KPI Grid 3x2 (compact 2 cols on mobile, 3 cols on desktop)
       html += '<div class="kpi-grid">';
       html += kpiCard('Progres Checklist', d.checklist.progressPct + '%', d.checklist.done + ' dari ' + d.checklist.total + ' tugas selesai' + (d.checklist.overdue > 0 ? ' (' + d.checklist.overdue + ' lewat deadline)' : ''), 'checklist');
@@ -50,7 +60,7 @@ window.NikahanViewsCore = (function () {
       html += kpiCard('Pengingat Aktif', d.unreadNotif + ' Belum Dibaca', d.upcomingEvents.length + ' agenda kalender mendatang', 'bell');
       html += '</div>';
 
-      // Two column detail: Realisasi Anggaran + Agenda Mendatang
+      // Row 1: Realisasi Anggaran + Agenda Mendatang
       html += '<div class="two-col-grid">';
       html += '<div class="card"><div class="card-header"><h3 class="card-title">Realisasi Anggaran per Kategori</h3><button type="button" class="btn btn-ghost btn-sm" data-nav="finance">Lihat Detail</button></div>';
       var cats = d.finance.budgetCategories || [];
@@ -81,10 +91,75 @@ window.NikahanViewsCore = (function () {
       }
       html += '</div></div>';
 
+      // Row 2: Top Priority Tasks + Kesiapan Dokumen, Packing & Dana Keluarga
+      var topPending = d.checklist.topPending || [];
+      var rd = d.readiness || { docsTotal: 0, docsComplete: 0, packingTotal: 0, packingReady: 0 };
+      var docsPct = rd.docsTotal > 0 ? Math.round((rd.docsComplete / rd.docsTotal) * 100) : 0;
+      var packPct = rd.packingTotal > 0 ? Math.round((rd.packingReady / rd.packingTotal) * 100) : 0;
+
+      html += '<div class="two-col-grid">';
+      html += '<div class="card"><div class="card-header"><h3 class="card-title">Tugas Prioritas Terdekat</h3><button type="button" class="btn btn-ghost btn-sm" data-nav="checklist">Semua Tugas</button></div>';
+      if (!topPending.length) {
+        html += '<p class="muted-text">Semua tugas checklist sudah selesai atau belum ada tugas.</p>';
+      } else {
+        html += '<div class="table-wrap"><table class="data-table"><thead><tr><th>Tugas &amp; Fase</th><th>Deadline</th><th>Aksi</th></tr></thead><tbody>';
+        for (var tp = 0; tp < topPending.length; tp++) {
+          var tk = topPending[tp];
+          html += '<tr><td><div class="cell-primary">' + UI.escHtml(tk[1]) + '</div><div class="cell-meta">' + UI.escHtml(tk[3]) + ' &bull; PIC: ' + UI.escHtml(tk[6]) + '</div></td>';
+          html += '<td class="num-tabular">' + UI.escHtml(tk[4] || '-') + '<div><span class="' + UI.badgeClass(tk[5]) + '">' + UI.escHtml(tk[5]) + '</span></div></td>';
+          html += '<td><button type="button" class="btn btn-secondary btn-sm" data-dash-done="' + UI.escHtml(tk[0]) + '">Selesai</button></td></tr>';
+        }
+        html += '</tbody></table></div>';
+      }
+      html += '</div>';
+
+      html += '<div class="card"><div class="card-header"><h3 class="card-title">Kesiapan Dokumen, Logistik &amp; Keluarga</h3></div>';
+      html += '<div class="bar-row"><div class="bar-row-head"><span><strong>Kelengkapan Dokumen &amp; KUA</strong></span><span class="num-tabular">' + rd.docsComplete + ' / ' + rd.docsTotal + ' (' + docsPct + '%)</span></div>';
+      html += '<div class="progress-track"><div class="progress-fill" style="width:' + docsPct + '%;"></div></div></div>';
+      html += '<div class="bar-row"><div class="bar-row-head"><span><strong>Kesiapan Packing Checklist</strong></span><span class="num-tabular">' + rd.packingReady + ' / ' + rd.packingTotal + ' (' + packPct + '%)</span></div>';
+      html += '<div class="progress-track"><div class="progress-fill" style="width:' + packPct + '%;background:#B08D57;"></div></div></div>';
+      html += '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px;">';
+      html += '<div style="padding:10px;border-radius:10px;background:var(--bg-ivory);border:1px solid var(--border);"><div class="muted-text">Kontribusi Keluarga Pria</div><div class="cell-primary num-tabular" style="font-size:15px;margin-top:2px;">' + UI.formatRp(d.finance.contribPria || 0) + '</div></div>';
+      html += '<div style="padding:10px;border-radius:10px;background:var(--bg-ivory);border:1px solid var(--border);"><div class="muted-text">Kontribusi Keluarga Wanita</div><div class="cell-primary num-tabular" style="font-size:15px;margin-top:2px;">' + UI.formatRp(d.finance.contribWanita || 0) + '</div></div>';
+      html += '</div>';
+      var recentAudit = d.recentAudit || [];
+      if (recentAudit.length > 0) {
+        html += '<div style="margin-top:14px;border-top:1px solid var(--border);padding-top:10px;"><div class="muted-text" style="font-weight:700;margin-bottom:6px;">Aktivitas Tim Terbaru</div>';
+        for (var au = 0; au < recentAudit.length; au++) {
+          var ar = recentAudit[au];
+          html += '<div style="font-size:12px;padding:3px 0;display:flex;justify-content:space-between;gap:8px;"><span><strong>' + UI.escHtml(ar[2]) + '</strong> (' + UI.escHtml(ar[4]) + '): ' + UI.escHtml(ar[7]) + '</span><span class="muted-text num-tabular" style="white-space:nowrap;">' + UI.escHtml((ar[1] || '').slice(11, 16)) + '</span></div>';
+        }
+        html += '</div>';
+      }
+      html += '</div></div>';
+
       container.innerHTML = html;
       container.querySelectorAll('[data-nav]').forEach(function (btn) {
         btn.addEventListener('click', function () {
           window.navigateTo(btn.getAttribute('data-nav'));
+        });
+      });
+      container.querySelectorAll('[data-dash-done]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var tid = btn.getAttribute('data-dash-done');
+          var tkItem = topPending.find(function (x) { return x[0] === tid; });
+          if (!tkItem) return;
+          var tr = btn.closest('tr');
+          if (tr) tr.style.opacity = '0.45';
+          btn.disabled = true;
+          btn.textContent = 'Selesai';
+          Api.call('checklist.save', {
+            id: tkItem[0], judul: tkItem[1], kategori: tkItem[2], fase: tkItem[3], deadline: tkItem[4],
+            prioritas: tkItem[5], pic: tkItem[6], status: 'Selesai', isAuto: tkItem[8], catatan: tkItem[9]
+          }).then(function () {
+            Api.invalidatePrefixes(['checklist.', 'dashboard.']);
+            UI.toast('Tugas "' + tkItem[1] + '" selesai!', 'success');
+            renderDashboard(container, true);
+          }).catch(function (e) {
+            if (tr) tr.style.opacity = '1';
+            btn.disabled = false;
+            UI.toast(e.message, 'error');
+          });
         });
       });
     }).catch(function (err) {

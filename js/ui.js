@@ -32,6 +32,24 @@ window.NikahanUI = (function () {
 
   function svgIcon(name, size) {
     var s = size || 18;
+    if (name === 'doveRings') {
+      return '<svg width="' + s + '" height="' + s + '" viewBox="0 0 64 64" fill="none" aria-hidden="true">' +
+        /* Left flying dove */
+        '<path d="M9 21c5 1 11 4 14 9 3 4 3 8 6 10-4 2-8 1-12-2-3 2-7 3-10 3 2-3 3-6 2-9-3-1-5-4-6-7 2 0 4 0 6-4z" fill="#FAF8F5" stroke="#D7D0C4" stroke-width="1.4" stroke-linejoin="round"/>' +
+        '<path d="M9 21c4-4 10-7 14-5-2 3-4 6-3 10" fill="#EAE4D9" stroke="#C8C0B2" stroke-width="1.2" stroke-linecap="round"/>' +
+        '<circle cx="23.5" cy="28.5" r="0.9" fill="#1E2422"/>' +
+        /* Right flying dove */
+        '<path d="M55 19c-5 1-11 4-14 9-3 4-3 8-6 10 4 2 8 1 12-2 3 2 7 3 10 3-2-3-3-6-2-9 3-1 5-4 6-7-2 0-4 0-6-4z" fill="#FAF8F5" stroke="#D7D0C4" stroke-width="1.4" stroke-linejoin="round"/>' +
+        '<path d="M55 19c-4-4-10-7-14-5 2 3 4 6 3 10" fill="#EAE4D9" stroke="#C8C0B2" stroke-width="1.2" stroke-linecap="round"/>' +
+        '<circle cx="40.5" cy="26.5" r="0.9" fill="#1E2422"/>' +
+        /* Graceful flowing ribbon connecting beaks to the rings */
+        '<path d="M25.5 29.5 C31 32, 34 38, 29 44 C26 47, 36 47, 35 44 C31 38, 34 31, 38.5 27.5" stroke="#FAF8F5" stroke-width="1.5" stroke-linecap="round" fill="none" opacity="0.92"/>' +
+        /* Two intertwined gold wedding rings */
+        '<circle cx="28" cy="49" r="7.2" stroke="#E5C07B" stroke-width="2.7"/>' +
+        '<circle cx="36" cy="49" r="7.2" stroke="#C89B4B" stroke-width="2.7"/>' +
+        '<path d="M32 43.2a7.2 7.2 0 0 1 2.7 4.2" stroke="#F6DFAB" stroke-width="2.7" stroke-linecap="round"/>' +
+        '</svg>';
+    }
     var paths = {
       rings: '<circle cx="9.2" cy="14" r="5.2"/><circle cx="14.8" cy="14" r="5.2"/><path d="M12 4.5l1.5 1.8L12 8.1l-1.5-1.8z"/>',
       heart: '<path d="M12 21s-7-4.35-9.33-8.54C.74 9.01 2.24 4.5 6.5 4.5c2.12 0 4.02 1.15 5.5 2.9 1.48-1.75 3.38-2.9 5.5-2.9 4.26 0 5.76 4.51 3.83 7.96C19 16.65 12 21 12 21z"/>',
